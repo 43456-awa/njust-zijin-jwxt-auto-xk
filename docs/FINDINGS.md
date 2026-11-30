@@ -272,3 +272,56 @@ node xk.mjs grab --course 99001731 --type 3 --live
 | `ocr.mjs` | — | 预处理 + 推理 + CTC 解码 |
 
 注：`common.onnx`（54MB，beta 模型）已验证不需要，已从分发包剔除。
+
+---
+
+# 同校其他开源项目交叉验证（2026-12-01 补充）
+
+> 以下内容来自 GitHub 上其他紫金学院项目的公开源码/README，**本地未实测**，仅作线索记录。
+> 目的是标注哪些结论已被别人独立复现，哪些只是别人说的。
+
+## 1. `dygzn/zj_qiangke` —— 同一套 `xkAction.do` 接口的独立实现
+
+Python + tkinter GUI（`gui.py`，约 730 行，requests + BeautifulSoup），2026-04 提交，README 只写「亲测有效」。
+
+**它用的接口和本文档完全一致**，等于给本文档的结论做了第三方交叉验证：
+
+| 环节 | 它的写法 | 与本文档一致 |
+|---|---|---|
+| 初始化会话 | `GET /xkAction.do?actionType=-1&fajhh=5002&xdlxdm=00001` | ✅ 结构一致（方案号不同，见下） |
+| 课程列表 | `GET /xkAction.do?actionType=3&pageNumber=-1` / `pageNumber=N` | ✅ 完全一致 |
+| 可抢判据 | `tr.find("input", {"name": "kcId"})` 存在即可选 | ✅ 与「有勾选框才能选」一致 |
+| 提交选课 | `POST /xkAction.do`，body `kcId` + `preActionType=3` + `actionType=9` | ✅ 完全一致 |
+
+**新增线索（本文档此前未记录）：**
+
+1. **教务系统还有一个 `:9001` 端口入口** —— 它的 `BASE_URL = "http://192.168.16.207:9001"`。
+   本文档全程用的是 80 端口。两个入口是否指向同一实例、课程数据是否同步，**未验证**。
+2. **培养方案号 `fajhh` 因人而异** —— 它写死 `5002`，本文档实测账号是 `4951`。换账号跑要重新取这个值（从 `GET /xkAction.do` 返回的 radio 里读），不能照抄。
+3. 它提交时同样带 `Origin` / `Referer: .../xkAction.do?actionType=3&pageNumber=-1`，印证了「必须带 Origin」这条坑。
+
+**与本文档做法的差异（不建议照抄它）：**
+
+- 它用 `ThreadPoolExecutor` 并发提交，无速率限制、无 dry-run、默认直接真提交；
+  本文档的结论是**多节点共享同一账号状态、并发登录会互踢**，所以本项目坚持单线程 + 3 秒下限 + 默认 dry-run。
+- 它 `verify=False` 关掉了 TLS 校验（内网 HTTP 下无所谓，但习惯不好）。
+
+## 2. `Len-CN/NJUST-ZJ-URP-Auto-Evaluation` —— 同系统的「评教」链路
+
+同一套 URP 的相邻模块，接口名可作参考（**评教**，不是选课，未实测）：
+
+| 步骤 | 接口 |
+|---|---|
+| 登录 | `POST /loginAction.do`，`zjh` / `mm` / `v_yzm` |
+| 验证码 | `GET /validateCodeAction.do?random=` |
+| 未评列表 | `GET /jxpgXsAction.do?oper=listWj&yzxh=<学号>` |
+
+它的 README 还记录了两个**评教模块特有**的限制（选课是否同样适用未知）：
+站点 `check()` 用 `max(id)-min(id)==0` 拦截「全部选一样」，以及「停留满 3 分钟才能提交」。
+
+## 3. 其他同校项目（仅记录，未读源码）
+
+- `dygzn/urp_pg`、`fyihang/URPTolls`：同为 URP 教评/成绩查询工具，代码里同样出现 `192.168.16.207`。
+- 校园网自动登录（6 个实现，最卷的一类）：`biliblihuorong/ZiJinCollege-AutoNetwork`、`Len-CN/CampusPortalAutoLogin`、
+  `CarpediemDyn/njust-zj-openwrt-campus-autologin`、`ranqian-bit/CampusNet-AutoLogin`、`Anti-ACustomers/AutoNet`、
+  `aaayolo-ui/Zijin-Campus-Network-AutoLogin` —— 都是 ePortal / Dr.COM 认证，与选课无关。
