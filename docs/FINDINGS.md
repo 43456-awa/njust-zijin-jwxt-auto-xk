@@ -325,3 +325,21 @@ Python + tkinter GUI（`gui.py`，约 730 行，requests + BeautifulSoup），20
 - 校园网自动登录（6 个实现，最卷的一类）：`biliblihuorong/ZiJinCollege-AutoNetwork`、`Len-CN/CampusPortalAutoLogin`、
   `CarpediemDyn/njust-zj-openwrt-campus-autologin`、`ranqian-bit/CampusNet-AutoLogin`、`Anti-ACustomers/AutoNet`、
   `aaayolo-ui/Zijin-Campus-Network-AutoLogin` —— 都是 ePortal / Dr.COM 认证，与选课无关。
+
+---
+
+# 复核误判：已选课程解析漏行（2026-12-03 修复）
+
+`actionType=6`（已选课程）页面里的表格是**嵌套**的。用 `/<tr[\s\S]*?<\/tr>/` 逐段匹配会把相邻行吞进同一段，
+每段只取得到**第一个** 8–10 位课程号 —— 实测已选 2 门只解析出 1 门。
+
+后果：`got = list.some(x => x.kch === c.kch)` 恒为 false → 脚本判定"没抢到" → 每 3 秒继续提交，
+而课表里其实早就选上了；同时余量被自己吃掉了，看起来像"别人在抢"。
+
+**修复**（`xkw.mjs` / `xkg.mjs` 的 `enrolled()` / 已选清单解析）：
+
+- 改成按 `<tr` 切分，每段收集**全部** 8–10 位课程号（去重）；
+- 成功判据不变：课程号出现在 `actionType=6` 明细表里即算成功。
+
+实测（2026-12-03）：`03352021_01` 虚拟化技术、`03264031_01` 大数据分析 两门，
+修复后解析 **2/2**，修复前 **1/2**。
