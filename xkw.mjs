@@ -191,10 +191,16 @@ async function enrolled() {
   const t = dec(await (await req('xkAction.do?actionType=6')).arrayBuffer());
   if (isLoginPage(t)) return null;
   const out = [];
-  for (const tr of (t.match(/<tr[\s\S]*?<\/tr>/gi) || [])) {
+  const seen = new Set();
+  // 按 <tr 切分。这个页面里的表格是嵌套的，用 /<tr[\s\S]*?<\/tr>/ 逐段匹配会把相邻行吞进同一段，
+  // 每段只取得到第一个课程号 —— 实测已选 2 门只解析出 1 门，于是误判「没抢到」并一直重复提交。
+  for (const tr of t.split(/<tr/i).slice(1)) {
     const cells = [...tr.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(m => m[1].replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim());
-    const k = cells.find(x => /^\d{8,10}$/.test(x));
-    if (k) out.push({ kch: k, kcm: cells[cells.indexOf(k) + 1] || '' });
+    cells.forEach((c, i) => {
+      if (!/^\d{8,10}$/.test(c) || seen.has(c)) return;
+      seen.add(c);
+      out.push({ kch: c, kcm: cells[i + 1] || '' });
+    });
   }
   return out;
 }
